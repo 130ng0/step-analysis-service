@@ -4,7 +4,7 @@ import os
 import sys
 
 
-def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "original") -> None:
+def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model") -> None:
     import vtk
 
     reader = vtk.vtkSTLReader()
@@ -61,9 +61,28 @@ def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "origi
     render_window.AddRenderer(renderer)
 
     camera = renderer.GetActiveCamera()
-    renderer.ResetCamera()
-    camera.Azimuth(-52.0)
-    camera.Elevation(-24.0)
+    if orientation in ("original", "flipped_x_180"):
+        xmin, xmax, ymin, ymax, zmin, zmax = clean.GetOutput().GetBounds()
+        padding = max(xmax - xmin, ymax - ymin, zmax - zmin) * 0.10
+        bed = vtk.vtkPlaneSource()
+        bed.SetOrigin(xmin - padding, ymin - padding, zmin - padding * 0.02)
+        bed.SetPoint1(xmax + padding, ymin - padding, zmin - padding * 0.02)
+        bed.SetPoint2(xmin - padding, ymax + padding, zmin - padding * 0.02)
+        bed_mapper = vtk.vtkPolyDataMapper()
+        bed_mapper.SetInputConnection(bed.GetOutputPort())
+        bed_actor = vtk.vtkActor()
+        bed_actor.SetMapper(bed_mapper)
+        bed_actor.GetProperty().SetColor(0.84, 0.90, 0.94)
+        bed_actor.GetProperty().SetLighting(False)
+        renderer.AddActor(bed_actor)
+        camera.SetPosition(1, -2, 1.4)
+        camera.SetFocalPoint(0, 0, 0)
+        camera.SetViewUp(0, 0, 1)
+        renderer.ResetCamera()
+    else:
+        renderer.ResetCamera()
+        camera.Azimuth(-52.0)
+        camera.Elevation(-24.0)
     camera.OrthogonalizeViewUp()
     camera.ParallelProjectionOn()
     camera.SetParallelScale(camera.GetParallelScale() * 1.08)

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
-from typing import Any
+import time
+from typing import Any, Callable
 
 import requests
 
@@ -14,7 +16,12 @@ ORCA_WORKER_URL = os.getenv("ORCA_WORKER_URL", "http://orca-worker:8090").rstrip
 ORCA_WORKER_TIMEOUT = int(os.getenv("ORCA_WORKER_TIMEOUT", "1800"))
 
 
-def slice_with_worker(stl_bytes: bytes, stl_filename: str, payload: dict[str, Any]) -> dict[str, Any]:
+def slice_with_worker(
+    stl_bytes: bytes,
+    stl_filename: str,
+    payload: dict[str, Any],
+    on_progress: Callable[[int | None], None] | None = None,
+) -> dict[str, Any]:
     files = {
         "file": (stl_filename, stl_bytes, "application/octet-stream"),
     }
@@ -37,25 +44,45 @@ def slice_with_worker(stl_bytes: bytes, stl_filename: str, payload: dict[str, An
         if payload.get(key) is not None:
             data[key] = str(payload[key])
 
+    if on_progress is not None:
+        data["stream_progress"] = "true"
+
+    deadline = time.monotonic() + ORCA_WORKER_TIMEOUT
     try:
-        response = requests.post(
+        with requests.post(
             f"{ORCA_WORKER_URL}/slice",
             files=files,
             data=data,
             timeout=ORCA_WORKER_TIMEOUT,
-        )
+            stream=on_progress is not None,
+        ) as response:
+            if on_progress is not None and response.headers.get("Content-Type", "").startswith("application/x-ndjson"):
+                result = _read_slice_stream(response, on_progress, deadline)
+            else:
+                result = response.json()
+
+            if response.status_code >= 400 or not result.get("success"):
+                details = result.get("details") or result.get("detail") or result.get("error")
+                raise OrcaClientError(f"orca worker failed: {details or response.status_code}")
+    except (ValueError, AttributeError) as exc:
+        raise OrcaClientError("invalid worker response") from exc
     except requests.RequestException as exc:
         raise OrcaClientError(f"orca worker request failed: {exc}") from exc
 
-    try:
-        payload = response.json()
-    except Exception:
-        raise OrcaClientError(f"invalid worker response: {response.text}")
-
-    if response.status_code >= 400 or not payload.get("success"):
-        details = payload.get("details") or payload.get("error") or response.text
-        raise OrcaClientError(f"orca worker failed: {details}")
-
-    if orientation_mode == "original" and (payload.get("applied_slicer_settings") or {}).get("orientation_mode") != "original":
+    if orientation_mode == "original" and (result.get("applied_slicer_settings") or {}).get("orientation_mode") != "original":
         raise OrcaClientError("orca worker did not confirm original orientation")
-    return payload
+    return result
+
+
+def _read_slice_stream(response, on_progress, deadline):
+    for line in response.iter_lines():
+        if time.monotonic() >= deadline:
+            raise OrcaClientError("orca worker request timed out")
+        if not line:
+            continue
+        message = json.loads(line)
+        if "result" in message:
+            return message["result"]
+        if "total_percent" in message or message.get("heartbeat"):
+            on_progress(message.get("total_percent"))
+    raise OrcaClientError("orca worker closed the progress stream without a result")

@@ -38,7 +38,7 @@ RUN pip3 install --break-system-packages \
 
 WORKDIR /opt/orca
 
-ARG ORCA_SLICER_VERSION=2.5.2
+ARG ORCA_SLICER_VERSION=2.5.3
 ARG ORCA_SLICER_SHA256=""
 
 RUN set -eu; \
@@ -46,6 +46,7 @@ RUN set -eu; \
     checksum="$ORCA_SLICER_SHA256"; \
     if [ -z "$checksum" ]; then \
         case "$ORCA_SLICER_VERSION" in \
+            2.5.3) checksum=9f267beb0d6264d0326c888616d2a5a81461acb847de1c44a5a3178b3049b89a ;; \
             2.5.2) checksum=22fa88884dec3fdbd29e90cba9912fcff6fb57a60b1bdc1a6c189c61a6b0a870 ;; \
             2.5.1) checksum=073b8105c928356141db0ddbce88b81d52c7a9e2442f9baae0a9089c89ff04eb ;; \
             *) echo "Set ORCA_SLICER_SHA256 to the official digest for OrcaSlicer $ORCA_SLICER_VERSION" >&2; exit 1 ;; \
@@ -64,6 +65,7 @@ ENV ORCA_SLICER_VERSION=${ORCA_SLICER_VERSION}
 WORKDIR /workspace
 
 COPY orca-worker/api.py /workspace/api.py
+COPY orca-worker/orca_progress.py /workspace/orca_progress.py
 COPY orca-worker/profile_loader.py /workspace/profile_loader.py
 COPY orca-worker/entrypoint.sh /entrypoint.sh
 COPY orca-worker/orca-profiles /seed/profiles

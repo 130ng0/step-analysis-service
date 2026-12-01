@@ -9,10 +9,12 @@ import uuid
 import shutil
 from datetime import datetime, timezone
 from pathlib import Path
+from statistics import median
 from typing import Any
 
 DB_PATH = os.getenv("JOB_DB_PATH", "/tmp/step-analysis-jobs/jobs.db")
 JOB_FILES_DIR = Path(os.getenv("JOB_FILES_DIR", "/tmp/step-analysis-jobs/files"))
+SLICE_TIMING_LIMIT = 500
 
 _db_lock = threading.Lock()
 
@@ -62,6 +64,16 @@ def init_db() -> None:
                 if col_name not in existing_cols:
                     conn.execute(f"ALTER TABLE jobs ADD COLUMN {col_name} {col_type}")
 
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS slice_timings (
+                    id INTEGER PRIMARY KEY,
+                    profile_bucket TEXT NOT NULL,
+                    total_seconds REAL NOT NULL,
+                    remaining_json TEXT NOT NULL
+                )
+                """
+            )
             conn.commit()
         finally:
             conn.close()
@@ -392,11 +404,12 @@ def estimate_queued_eta_seconds(position: int | None, worker_count: int) -> int 
     if position is None or worker_count < 1:
         return None
 
-    # This matches the conversion-phase estimate when no phase ETA is known.
-    typical_duration = 90
     with _db_lock:
         conn = _connect()
         try:
+            samples = conn.execute(
+                "SELECT total_seconds FROM slice_timings ORDER BY id DESC LIMIT 50"
+            ).fetchall()
             active = conn.execute(
                 "SELECT eta_seconds FROM jobs WHERE status = 'processing' ORDER BY started_at LIMIT ?",
                 (worker_count,),
@@ -404,12 +417,48 @@ def estimate_queued_eta_seconds(position: int | None, worker_count: int) -> int 
         finally:
             conn.close()
 
+    if len(samples) < 3:
+        return None
+    typical_duration = max(1, round(median(row["total_seconds"] for row in samples)))
     available = [typical_duration if row["eta_seconds"] is None else max(1, row["eta_seconds"]) for row in active]
     available.extend([0] * (worker_count - len(available)))
     heapq.heapify(available)
     for _ in range(position - 1):
         heapq.heapreplace(available, available[0] + typical_duration)
     return available[0] + typical_duration
+
+
+def load_slice_timings(profile_bucket: str) -> list[dict[str, float]]:
+    with _db_lock:
+        conn = _connect()
+        try:
+            rows = conn.execute(
+                """
+                SELECT remaining_json FROM slice_timings
+                WHERE profile_bucket = ? ORDER BY id DESC LIMIT 25
+                """,
+                (profile_bucket,),
+            ).fetchall()
+        finally:
+            conn.close()
+    return [json.loads(row["remaining_json"]) for row in rows]
+
+
+def save_slice_timing(profile_bucket: str, total_seconds: float, remaining: dict[str, float]) -> None:
+    with _db_lock:
+        conn = _connect()
+        try:
+            with conn:
+                conn.execute(
+                    "INSERT INTO slice_timings (profile_bucket, total_seconds, remaining_json) VALUES (?, ?, ?)",
+                    (profile_bucket, total_seconds, json.dumps(remaining)),
+                )
+                conn.execute(
+                    "DELETE FROM slice_timings WHERE id <= (SELECT MAX(id) - ? FROM slice_timings)",
+                    (SLICE_TIMING_LIMIT,),
+                )
+        finally:
+            conn.close()
 
 
 def get_job_dir(job_id: str) -> Path:

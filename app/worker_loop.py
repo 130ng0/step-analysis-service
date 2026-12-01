@@ -3,18 +3,20 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-import math
 import time
 
 from app.services.model_analysis import render_preview_from_converted_stl_bytes
 from app.services.orca_client import OrcaClientError, slice_with_worker
 from app.services.slice_input_converter import SliceInputConversionError, convert_upload_to_stl_bytes
+from app.services.slice_timing import SliceTiming, slice_profile_bucket
 from app.job_store import (
     claim_next_job,
     cleanup_job_files,
     get_job_dir,
+    load_slice_timings,
     mark_done,
     mark_error,
+    save_slice_timing,
     update_job_progress,
 )
 
@@ -29,36 +31,52 @@ def process_job_sync(job: dict) -> None:
     job_dir = get_job_dir(job_id)
     input_path = job_dir / "input.bin"
 
-    started_ts = time.time()
+    started_ts = time.monotonic()
 
     try:
-        update_job_progress(job_id, phase="converting", progress_percent=5, eta_seconds=90)
+        update_job_progress(job_id, phase="converting", progress_percent=5)
 
         file_bytes = input_path.read_bytes()
 
         stl_bytes, stl_filename = convert_upload_to_stl_bytes(file_bytes, filename)
 
-        update_job_progress(job_id, phase="rendering_preview", progress_percent=20, eta_seconds=70)
+        timing_bucket = slice_profile_bucket(request_payload, stl_bytes)
+        timing = SliceTiming(load_slice_timings(timing_bucket), started_ts)
+        update_job_progress(
+            job_id, phase="rendering_preview", progress_percent=20, eta_seconds=timing.reach("preview"),
+        )
 
-        preview_png_base64 = render_preview_from_converted_stl_bytes(stl_bytes)
+        preview_png_base64 = render_preview_from_converted_stl_bytes(stl_bytes, "original")
         if preview_png_base64:
             (job_dir / "preview_base64.txt").write_text(preview_png_base64, encoding="utf-8")
 
-        update_job_progress(job_id, phase="slicing", progress_percent=35, eta_seconds=60)
+        update_job_progress(job_id, phase="slicing", progress_percent=35, eta_seconds=timing.reach("slicing"))
+        slice_percent = 0
+
+        def on_slice_progress(percent: int | None) -> None:
+            nonlocal slice_percent
+            if percent is not None and percent > slice_percent:
+                slice_percent = percent
+                timing.reach(f"slice:{percent}")
+            update_job_progress(
+                job_id,
+                phase="slicing",
+                progress_percent=35 + slice_percent * 54 // 100,
+                eta_seconds=timing.estimate(),
+            )
 
         worker_payload = slice_with_worker(
             stl_bytes=stl_bytes,
             stl_filename=stl_filename,
             payload=request_payload,
+            on_progress=on_slice_progress,
         )
 
-        elapsed = max(1, int(time.time() - started_ts))
-        remaining_guess = max(0, 5 - min(5, elapsed // 10))
         update_job_progress(
             job_id,
             phase="finalizing",
             progress_percent=90,
-            eta_seconds=remaining_guess,
+            eta_seconds=timing.reach("finalizing"),
         )
 
         slicer_settings = worker_payload.get("applied_slicer_settings") or {
@@ -114,6 +132,10 @@ def process_job_sync(job: dict) -> None:
         }
 
         mark_done(job_id, result)
+        try:
+            save_slice_timing(timing_bucket, *timing.finish())
+        except Exception:
+            logger.warning("Could not save slice timings for job %s", job_id, exc_info=True)
 
     except SliceInputConversionError as exc:
         mark_error(job_id, "SLICE_INPUT_CONVERSION_FAILED", str(exc))

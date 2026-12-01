@@ -124,7 +124,7 @@ def _render_stl_preview_png_base64_isolated(stl_bytes: bytes, orientation: str) 
         return base64.b64encode(png_bytes).decode("ascii")
 
 
-def render_stl_preview_png_base64(stl_bytes: bytes, orientation: str = "original") -> str | None:
+def render_stl_preview_png_base64(stl_bytes: bytes, orientation: str = "model") -> str | None:
     """Render one preview in an isolated process.
 
     VTK/OpenGL is native code and may abort/segfault in a headless environment.
@@ -136,5 +136,5 @@ def render_stl_preview_png_base64(stl_bytes: bytes, orientation: str = "original
         return _render_stl_preview_png_base64_isolated(stl_bytes, orientation)
 
 
-def render_preview_from_converted_stl_bytes(stl_bytes: bytes, orientation: str = "original") -> str | None:
+def render_preview_from_converted_stl_bytes(stl_bytes: bytes, orientation: str = "model") -> str | None:
     return render_stl_preview_png_base64(stl_bytes, orientation)

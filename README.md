@@ -1,13 +1,27 @@
 # 3D Model Analysis Service
 
-## Orca worker 2.5.2
+## Orca worker 2.5.3
 
-* The worker uses the official OrcaSlicer 2.5.2 AppImage for Ubuntu 24.04 on Linux x86-64. The Docker build verifies its SHA-256 checksum.
+* The worker uses the official OrcaSlicer 2.5.3 AppImage for Ubuntu 24.04 on Linux x86-64. The Docker build verifies its SHA-256 checksum.
 * The G-code parser accounts for linear and arc extrusion, decimal values such as `E.59691`, relative and absolute extrusion, and `G92` resets. Model and support material are calculated separately for pricing.
 * The [initial orientation test](#orientation-test) used the explicit `--orient 1` option. The current worker uses the fast orientation estimate described below.
 * Local Docker verification passed for the `/slice` endpoint with ABS and PC-FR and for the [G-code parser regression tests](orca-worker/test_gcode_parser.py).
 
 See [Orca worker deployment](#orca-worker-deployment) for the Portainer update and rollback steps.
+
+## Orca Worker API 2.3.8 - N200
+
+The worker selects the N200 machine from the supplied Orca Cloud bundle for both nozzle sizes. The Cloud Fine and Fine Dualprint processes use 0.20 mm layers with a 0.25 mm first layer for the 0.4 mm nozzle. The Cloud Standard and Standard Dualprint processes use 0.30 mm layers for the 0.6 mm nozzle. HIPS and soluble supports use tool 1 for both the support body and interface. The worker excludes custom G-code and printer connection settings from the Cloud profiles.
+
+## 2.14.8 / Orca Worker API 2.3.7 - EL-140 profiles and analysis ETA
+
+The EL-140 0.6 mm profiles use the supplied Orca Cloud snapshot with 0.30 mm layers. Standard and Dualprint use the corresponding Cloud process settings. Dualprint uses the Cloud EL-140 with two 0.6 mm nozzles. Standard keeps the existing single-nozzle machine preset and uses the updated process and filaments. The 0.4 mm presets keep their original EL-140 settings. The Cloud snapshot excludes custom G-code, printer connection settings and post-processing hooks.
+
+The Orca worker streams CLI progress for queued analysis jobs. The analysis service estimates time to completion from the most recent comparable completed jobs, grouped by nozzle, support mode, mesh size and binary STL height. It shows an estimate after three matching measurements and clears it when the run exceeds the estimate. Timing history survives restarts in the job database and stores durations and coarse buckets only. Rebuild both images together to enable progress reporting.
+
+## 2.14.7 / Orca Worker API 2.3.6 - Build-plane reference in the preview
+
+Analysis previews show the model against a schematic build plane viewed from above with Z up. The worker explicitly disables Orca's CLI orientation step so the selected source rotation or the support-based X flip remains in effect. Rebuild both images. Existing preview images retain their original view until a new analysis is run.
 
 ## 2.14.6 - Preview in the slicing orientation
 
@@ -528,7 +542,7 @@ The CAD preview renderer uses VTK off-screen rendering. `vtk>=9.2,<10` is declar
 
 ### Orca worker deployment
 
-Compose builds the Orca worker for Linux x86-64 from `orca-worker/Dockerfile`. The Dockerfile downloads and verifies the official OrcaSlicer 2.5.2 AppImage for Ubuntu 24.04. For the first deployment of version reporting, rebuild both services from the updated checkout with the existing stack environment:
+Compose builds the Orca worker for Linux x86-64 from `orca-worker/Dockerfile`. The Dockerfile downloads and verifies the official OrcaSlicer 2.5.3 AppImage for Ubuntu 24.04. Rebuild both services from the updated checkout with the existing stack environment:
 
 ```sh
 docker compose up -d --build step-analysis-service orca-worker
@@ -539,12 +553,12 @@ curl -fsS http://localhost:5050/health
 
 1. Push the updated worker and Compose files to the branch configured for the stack.
 2. In Portainer, select **Pull and redeploy** to fetch the Git revision. **Re-pull image** is optional for this rollout. With `pull_policy: build`, Compose builds the worker from its Dockerfile even if the previous image is cached.
-3. Request `http://<docker-host>:5050/health` and check for `"orca_worker": "ok"` and `"orca_slicer_version": "2.5.2"` to verify the update.
+3. Request `http://<docker-host>:5050/health` and check for `"orca_worker": "ok"` and `"orca_slicer_version": "2.5.3"` to verify the update.
 
 For subsequent updates, edit the stack environment variables in Portainer and redeploy with a build:
 
-- `ORCA_SLICER_VERSION` selects the stable release, for example `2.5.2` or `2.5.1`. The default is `2.5.2`.
-- `ORCA_SLICER_SHA256` supplies the official SHA-256 digest for that release's Ubuntu 24.04 x86-64 AppImage. For `2.5.2` and `2.5.1`, leave it empty to use the pinned checksum. For other versions, enter the 64 hexadecimal characters without the `sha256:` prefix.
+- `ORCA_SLICER_VERSION` selects the stable release. The default is `2.5.3`.
+- `ORCA_SLICER_SHA256` supplies the official SHA-256 digest for that release's Ubuntu 24.04 x86-64 AppImage. For `2.5.3`, `2.5.2` and `2.5.1`, leave it empty to use the pinned checksum. For other versions, enter the 64 hexadecimal characters without the `sha256:` prefix.
 
 The build verifies the AppImage before extracting it. Select `2.5.1` and clear the checksum override to rebuild with the previous slicer. For a quick rollback, use the retained prebuilt image. Complete running analyses before replacing the worker.
 
@@ -554,7 +568,7 @@ Use the existing Compose project name and stack environment when updating a Port
 
 ### Prebuilt image and rollback
 
-For deployment from the prebuilt local export, transfer `orca-worker-2.5.2-linux-amd64.tar` to the Docker host and run `docker load -i orca-worker-2.5.2-linux-amd64.tar`. Tag `nevo-orca-worker:2.5.2` with the worker image name reported by `docker compose config --images` for the existing project, then run `docker compose up -d --no-build --pull never --no-deps orca-worker`. The image archive is excluded from regular Git commits. It can be uploaded as a GitHub Release asset if needed.
+For deployment from a prebuilt local export, transfer the archive for the target release to the Docker host and load it with `docker load -i <archive>`. Tag the loaded image with the worker image name reported by `docker compose config --images` for the existing project, then run `docker compose up -d --no-build --pull never --no-deps orca-worker`. Image archives are excluded from regular Git commits.
 
 To return to 2.5.1, load the retained `orca-worker-2.5.1-linux-amd64.tar` and follow the prebuilt deployment procedure with `nevo-orca-worker:2.5.1`. To return to 2.3.2 by rebuilding, restore [`archive/orca-2.3.2/Dockerfile`](archive/orca-2.3.2/Dockerfile) to `orca-worker/Dockerfile` before rebuilding the worker. To deploy the archived image, load it, tag `nevo-orca-worker:2.3.2` with the existing project's worker image name, and use the prebuilt deployment command above.
 

@@ -233,7 +233,6 @@ def resolve_profile_set(
     out_base: pathlib.Path = OUT_BASE,
     dual_model_profile: str | None = None,
     support_filament_name: str | None = None,
-    nozzle_diameter_mm: str | None = None,
     orientation_mode: str = "automatic",
 ) -> pathlib.Path:
     candidates = find_candidate_files(
@@ -252,9 +251,6 @@ def resolve_profile_set(
         process = resolve_profile(process_name, candidates)
         filament = resolve_profile(filament_name, candidates)
         if support_filament_name:
-            machine.update(resolve_profile("EL-140V3_Dual", candidates))
-            machine["nozzle_diameter"] = [nozzle_diameter_mm, nozzle_diameter_mm]
-            process.update(resolve_profile(f"Dualprint_{nozzle_diameter_mm}mm", candidates))
             if dual_model_profile:
                 filament.update(resolve_profile(dual_model_profile, candidates))
             support = resolve_profile(support_filament_name, candidates)

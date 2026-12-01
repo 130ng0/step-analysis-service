@@ -43,7 +43,7 @@ logger = logging.getLogger("step-analysis-service")
 
 app = FastAPI(
     title="3D Model Analysis Service",
-    version="2.14.6",
+    version="2.14.8",
     docs_url="/docs",
     redoc_url="/redoc",
 )

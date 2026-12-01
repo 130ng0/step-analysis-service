@@ -28,16 +28,15 @@ def select_profile_set(material_profile: str, support_material_type: str | None 
     stem = _FILAMENT_04_ONLY.get(material) or _FILAMENT_06[material]
     filament = f"{stem}_{nozzle}mm"
     separate = support in {"hips", "soluble"}
-    if separate:
-        return {
-            "machine": f"EL-140V3_{nozzle}", "process": f"Standard_{nozzle}mm",
-            "filament": filament,
-            "dual_model_profile": f"DUAL_{filament}" if nozzle == "0.6" or material == "tpu" else None,
-            "support_filament": f"DUAL_{support.upper()}_{nozzle}mm",
-            "nozzle_diameter_mm": nozzle,
-        }
+    if nozzle == "0.4":
+        process = "N200_Fine_Dualprint_0.4mm" if separate else "N200_Fine_0.4mm"
+    else:
+        process = "Dualprint_0.6mm" if separate else "Standard_0.6mm"
     return {
-        "machine": f"EL-140V3_{nozzle}", "process": f"Standard_{nozzle}mm",
-        "filament": filament, "dual_model_profile": None, "support_filament": None,
+        "machine": f"N200_{nozzle}_nozzle",
+        "process": process,
+        "filament": filament,
+        "dual_model_profile": f"DUAL_{filament}" if separate and (nozzle == "0.6" or material == "tpu") else None,
+        "support_filament": f"DUAL_{support.upper()}_{nozzle}mm" if separate else None,
         "nozzle_diameter_mm": nozzle,
     }

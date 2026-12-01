@@ -1,23 +1,24 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import math
 import os
 import re
-import subprocess
 import tempfile
 import shutil
 from pathlib import Path
-from typing import Dict, List, Literal, Optional
+from typing import Callable, Dict, List, Literal, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
+from orca_progress import run_orca
 from orientation import prepare_orientation
 from profile_loader import ProfileLoaderError, select_profile_set
 from resolve_profiles import ResolveProfilesError, load_json, resolve_profile_set
 
-app = FastAPI(title="Orca Worker API", version="2.3.5")
+app = FastAPI(title="Orca Worker API", version="2.3.8")
 
 ORCA_PATH = "/opt/orca/squashfs-root/AppRun"
 FILAMENT_DIAMETER_MM_DEFAULT = 1.75
@@ -52,6 +53,7 @@ async def slice_model(
     material_display_name: str = Form(default=""),
     support_material_display_name: str = Form(default=""),
     nozzle_diameter_mm: Optional[Literal["0.4", "0.6"]] = Form(default=None),
+    stream_progress: bool = Form(default=False),
 ):
     filename = file.filename or "model.stl"
     suffix = os.path.splitext(filename)[1].lower()
@@ -63,45 +65,74 @@ async def slice_model(
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Uploaded file is empty")
 
-    tmp_input = None
+    slice_options = dict(
+        material_profile=material_profile,
+        support_material_type=support_material_type,
+        orientation_mode=orientation_mode,
+        infill_percent=infill_percent,
+        perimeter_count=perimeter_count,
+        top_layers=top_layers,
+        bottom_layers=bottom_layers,
+        material_density_g_cm3=material_density_g_cm3,
+        material_price_eur_per_kg=material_price_eur_per_kg,
+        support_density_g_cm3=support_density_g_cm3,
+        support_price_eur_per_kg=support_price_eur_per_kg,
+        material_display_name=material_display_name,
+        support_material_display_name=support_material_display_name,
+        nozzle_diameter_mm=nozzle_diameter_mm,
+    )
+    if not stream_progress:
+        status, result = await asyncio.to_thread(_slice_result, filename, file_bytes, slice_options)
+        return JSONResponse(status_code=status, content=result)
+    return StreamingResponse(
+        _slice_stream(filename, file_bytes, slice_options),
+        media_type="application/x-ndjson",
+        headers={"X-Accel-Buffering": "no"},
+    )
+
+
+async def _slice_stream(filename, file_bytes, slice_options):
+    queue = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+
+    def on_progress(percent):
+        loop.call_soon_threadsafe(queue.put_nowait, percent)
+
+    task = asyncio.create_task(
+        asyncio.to_thread(_slice_result, filename, file_bytes, slice_options, on_progress)
+    )
+    task.add_done_callback(lambda _: queue.put_nowait(None))
+    while True:
+        try:
+            percent = await asyncio.wait_for(queue.get(), timeout=5)
+        except asyncio.TimeoutError:
+            yield '{"heartbeat":true}\n'
+            continue
+        if percent is None:
+            _, result = await task
+            yield json.dumps({"result": result}) + "\n"
+            return
+        yield json.dumps({"total_percent": percent}) + "\n"
+
+
+def _slice_result(filename, file_bytes, options, on_progress=None):
     try:
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".stl") as tmp:
-            tmp.write(file_bytes)
-            tmp_input = tmp.name
-
-        # OrcaSlicer is a blocking subprocess. Run it outside the FastAPI event
-        # loop so multiple slice requests from the analysis worker pool can be
-        # processed concurrently. The upstream service limits concurrency.
-        result = await asyncio.to_thread(
-            run_orca_with_profiles,
-            stl_path=tmp_input,
-            material_profile=material_profile,
-            support_material_type=support_material_type,
-            orientation_mode=orientation_mode,
-            infill_percent=infill_percent,
-            perimeter_count=perimeter_count,
-            top_layers=top_layers,
-            bottom_layers=bottom_layers,
-            material_density_g_cm3=material_density_g_cm3,
-            material_price_eur_per_kg=material_price_eur_per_kg,
-            support_density_g_cm3=support_density_g_cm3,
-            support_price_eur_per_kg=support_price_eur_per_kg,
-            material_display_name=material_display_name,
-            support_material_display_name=support_material_display_name,
-            nozzle_diameter_mm=nozzle_diameter_mm,
-        )
-
-        return {
+        # Cleanup runs in the same thread as Orca, even if the HTTP client disconnects.
+        with tempfile.TemporaryDirectory(prefix="orca-input-") as directory:
+            input_path = Path(directory) / "model.stl"
+            input_path.write_bytes(file_bytes)
+            result = run_orca_with_profiles(str(input_path), on_progress=on_progress, **options)
+        return 200, {
             "success": True,
             "filename": filename,
             "method": "slice",
-            "material_profile": material_profile,
-            "support_material_type": support_material_type,
+            "material_profile": options["material_profile"],
+            "support_material_type": options["support_material_type"],
             "applied_slicer_settings": {
-                "infill_percent": infill_percent,
+                "infill_percent": options["infill_percent"],
                 **result.pop("shell_settings"),
                 "orientation": result.pop("orientation"),
-                "orientation_mode": orientation_mode,
+                "orientation_mode": options["orientation_mode"],
                 "nozzle_diameter_mm": result.pop("nozzle_diameter_mm"),
                 "extruder_count": result.pop("extruder_count"),
             },
@@ -109,36 +140,21 @@ async def slice_model(
         }
 
     except (OrcaSliceError, ProfileLoaderError, ResolveProfilesError) as exc:
-        return JSONResponse(
-            status_code=400,
-            content={
-                "success": False,
-                "error": "SLICE_FAILED",
-                "details": str(exc),
-                "filename": filename,
-            },
-        )
+        return 400, {
+            "success": False,
+            "error": "SLICE_FAILED",
+            "details": str(exc),
+            "filename": filename,
+        }
     except Exception as exc:
-        return JSONResponse(
-            status_code=500,
-            content={
-                "success": False,
-                "error": "INTERNAL_SERVER_ERROR",
-                "details": str(exc),
-                "filename": filename,
-            },
-        )
-    finally:
-        if tmp_input and os.path.exists(tmp_input):
-            try:
-                os.unlink(tmp_input)
-            except Exception:
-                pass
-
+        return 500, {
+            "success": False,
+            "error": "INTERNAL_SERVER_ERROR",
+            "details": str(exc),
+            "filename": filename,
+        }
 
 def load_filament_metadata(filament_json_path: Path) -> Dict:
-    import json
-
     with open(filament_json_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
@@ -223,6 +239,7 @@ def run_orca_with_profiles(
     support_material_display_name: str,
     nozzle_diameter_mm: str | None = None,
     orientation_mode: str = "automatic",
+    on_progress: Callable[[int], None] | None = None,
 ) -> Dict:
     selected = select_profile_set(material_profile, support_material_type, nozzle_diameter_mm)
     dual = bool(selected["support_filament"])
@@ -250,7 +267,6 @@ def run_orca_with_profiles(
             out_base=tmpdir_path,
             dual_model_profile=selected["dual_model_profile"],
             support_filament_name=selected["support_filament"],
-            nozzle_diameter_mm=selected["nozzle_diameter_mm"],
         )
 
         printer_path = resolved_dir / "printer.json"
@@ -289,16 +305,13 @@ def run_orca_with_profiles(
             "--load-settings", f"{printer_path};{process_path}",
             "--load-filaments", f"{filament_path};{support_path}" if dual else str(filament_path),
             "--outputdir", str(output_dir),
-            *(["--orient", "0", "--arrange", "1"] if orientation_mode == "original" else []),
+            "--orient", "0",
+            *(["--arrange", "1"] if orientation_mode == "original" else []),
             "--slice", "0",
             str(slice_input),
         ]
 
-        proc = subprocess.run(
-            cmd,
-            capture_output=True,
-            text=True,
-        )
+        proc = run_orca(cmd, tmpdir_path / "progress.fifo", on_progress)
 
         if proc.returncode != 0:
             raise OrcaSliceError(
