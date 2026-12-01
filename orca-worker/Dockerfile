@@ -72,6 +72,7 @@ COPY orca-worker/orca-profiles /seed/profiles
 COPY orca-worker/stl-test /seed/stl-test
 COPY orca-worker/resolve_profiles.py /workspace/resolve_profiles.py
 COPY orca-worker/orientation.py /workspace/orientation.py
+COPY app/slice_rotations.py /workspace/slice_rotations.py
 
 RUN chmod +x /entrypoint.sh
 

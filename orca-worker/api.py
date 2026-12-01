@@ -14,11 +14,11 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 
 from orca_progress import run_orca
-from orientation import prepare_orientation
+from orientation import build_volume, prepare_orientation
 from profile_loader import ProfileLoaderError, select_profile_set
-from resolve_profiles import ResolveProfilesError, load_json, resolve_profile_set
+from resolve_profiles import ResolveProfilesError, load_json, resolve_profile_set, write_json
 
-app = FastAPI(title="Orca Worker API", version="2.3.8")
+app = FastAPI(title="Orca Worker API", version="2.3.9")
 
 ORCA_PATH = "/opt/orca/squashfs-root/AppRun"
 FILAMENT_DIAMETER_MM_DEFAULT = 1.75
@@ -296,9 +296,12 @@ def run_orca_with_profiles(
         if support_material_display_name:
             support_filament_metadata["filament_type"] = support_material_display_name
 
-        slice_input, orientation = Path(stl_path), "original"
-        if orientation_mode == "automatic" and support_material_type != "none":
-            slice_input, orientation = prepare_orientation(slice_input, tmpdir_path / "flipped.stl")
+        volume = build_volume(load_json(printer_path))
+        slice_input, orientation, model_fits = prepare_orientation(
+            Path(stl_path), tmpdir_path / "rotated.stl", volume,
+            automatic=orientation_mode == "automatic",
+            optimize_support=support_material_type != "none",
+        )
 
         cmd = [
             ORCA_PATH,
@@ -311,8 +314,24 @@ def run_orca_with_profiles(
             str(slice_input),
         ]
 
-        proc = run_orca(cmd, tmpdir_path / "progress.fifo", on_progress)
+        process = load_json(process_path)
+        fit_adjustments = []
+        for attempt in range(3):
+            proc = run_orca(cmd, tmpdir_path / f"progress-{attempt}.fifo", on_progress)
+            if proc.returncode == 0 or not model_fits:
+                break
+            if "No object is fully inside the print volume" in proc.stderr and int(process.get("skirt_loops", 0)):
+                process["skirt_loops"] = "0"
+                fit_adjustments.append("remove_skirt")
+            elif "last layer exceeds the maximum build volume height" in proc.stderr and process.get("precise_z_height") != "1":
+                process["precise_z_height"] = "1"
+                fit_adjustments.append("precise_z_height")
+            else:
+                break
+            write_json(process_path, process)
 
+        if proc.returncode == -9:
+            raise OrcaSliceError("Orca was terminated during slicing (SIGKILL). Check the worker's memory limit and logs.")
         if proc.returncode != 0:
             raise OrcaSliceError(
                 f"Orca failed with code {proc.returncode}\n"
@@ -331,11 +350,11 @@ def run_orca_with_profiles(
             dual_extruder=dual,
         )
 
-        process = load_json(process_path)
         result["shell_settings"] = {
             "perimeter_count": int(process["wall_loops"]),
             "top_layers": int(process["top_shell_layers"]),
             "bottom_layers": int(process["bottom_shell_layers"]),
+            "fit_adjustments": fit_adjustments,
         }
         result.update(orientation=orientation, nozzle_diameter_mm=selected["nozzle_diameter_mm"], extruder_count=2 if dual else 1)
         return result

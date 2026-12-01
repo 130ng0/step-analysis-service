@@ -19,6 +19,7 @@ from app.config import (
     MAX_FILE_SIZE_BYTES,
 )
 from app.schemas import ErrorResponse
+from app.slice_rotations import SLICE_ROTATIONS
 from app.security import verify_api_key
 from app.services.slice_input_converter import SliceInputConversionError, convert_upload_to_stl_bytes
 from app.services.model_analysis import render_preview_from_converted_stl_bytes
@@ -43,7 +44,7 @@ logger = logging.getLogger("step-analysis-service")
 
 app = FastAPI(
     title="3D Model Analysis Service",
-    version="2.14.8",
+    version="2.14.9",
     docs_url="/docs",
     redoc_url="/redoc",
 )
@@ -474,7 +475,7 @@ async def analyze_model(
         slicer_settings = payload.get("applied_slicer_settings") or {}
         orientation = slicer_settings.get("orientation") or "original"
         preview_png_base64 = render_preview_from_converted_stl_bytes(stl_bytes, orientation)
-        if preview_png_base64 and slicer_settings.get("orientation") in ("original", "flipped_x_180"):
+        if preview_png_base64 and slicer_settings.get("orientation") in SLICE_ROTATIONS:
             slicer_settings["preview_orientation"] = orientation
 
         print_time_hours = float(payload.get("print_time_hours") or 0.0)

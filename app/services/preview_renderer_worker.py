@@ -3,6 +3,8 @@ from __future__ import annotations
 import os
 import sys
 
+from app.slice_rotations import SLICE_ROTATIONS
+
 
 def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model") -> None:
     import vtk
@@ -15,9 +17,14 @@ def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model
         raise RuntimeError("STL contains no renderable cells")
 
     clean = vtk.vtkCleanPolyData()
-    if orientation == "flipped_x_180":
+    if orientation in SLICE_ROTATIONS and orientation != "original":
+        matrix = vtk.vtkMatrix4x4()
+        matrix.Identity()
+        for row, axis in enumerate(SLICE_ROTATIONS[orientation]):
+            matrix.SetElement(row, row, 0)
+            matrix.SetElement(row, abs(axis) - 1, 1 if axis > 0 else -1)
         transform = vtk.vtkTransform()
-        transform.RotateX(180)
+        transform.SetMatrix(matrix)
         rotated = vtk.vtkTransformPolyDataFilter()
         rotated.SetTransform(transform)
         rotated.SetInputData(polydata)
@@ -61,7 +68,7 @@ def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model
     render_window.AddRenderer(renderer)
 
     camera = renderer.GetActiveCamera()
-    if orientation in ("original", "flipped_x_180"):
+    if orientation in SLICE_ROTATIONS:
         xmin, xmax, ymin, ymax, zmin, zmax = clean.GetOutput().GetBounds()
         padding = max(xmax - xmin, ymax - ymin, zmax - zmin) * 0.10
         bed = vtk.vtkPlaneSource()

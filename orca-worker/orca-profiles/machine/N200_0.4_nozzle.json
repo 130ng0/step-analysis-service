@@ -278,8 +278,8 @@
   "preferred_orientation": "0",
   "printable_area": [
     "0x45",
-    "775x45",
-    "775x545",
+    "800x45",
+    "800x545",
     "0x545"
   ],
   "printable_height": "500",

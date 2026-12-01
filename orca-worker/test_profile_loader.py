@@ -29,6 +29,8 @@ class N200ProfileTest(TestCase):
                     process = json.loads((output / "process.json").read_bytes())
                     self.assertEqual(printer["name"], f"N200_{nozzle}_nozzle")
                     self.assertEqual(printer["nozzle_diameter"], [nozzle, nozzle])
+                    self.assertEqual(printer["printable_area"], ["0x45", "800x45", "800x545", "0x545"])
+                    self.assertEqual(printer["printable_height"], "500")
                     self.assertEqual(process["layer_height"], layer_height)
                     self.assertEqual(process["enable_support"], "0" if mode == "none" else "1")
                     self.assertEqual(process["support_filament"], "2" if mode in {"hips", "soluble"} else "0")

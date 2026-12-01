@@ -9,6 +9,7 @@ from app.services.model_analysis import render_preview_from_converted_stl_bytes
 from app.services.orca_client import OrcaClientError, slice_with_worker
 from app.services.slice_input_converter import SliceInputConversionError, convert_upload_to_stl_bytes
 from app.services.slice_timing import SliceTiming, slice_profile_bucket
+from app.slice_rotations import SLICE_ROTATIONS
 from app.job_store import (
     claim_next_job,
     cleanup_job_files,
@@ -86,9 +87,9 @@ def process_job_sync(job: dict) -> None:
             "bottom_layers": request_payload.get("bottom_layers"),
         }
         orientation = slicer_settings.get("orientation")
-        if orientation == "flipped_x_180":
+        if orientation in SLICE_ROTATIONS and orientation != "original":
             preview_png_base64 = render_preview_from_converted_stl_bytes(stl_bytes, orientation)
-        if preview_png_base64 and orientation in ("original", "flipped_x_180"):
+        if preview_png_base64 and orientation in SLICE_ROTATIONS:
             slicer_settings["preview_orientation"] = orientation
 
         print_time_hours = float(worker_payload.get("print_time_hours") or 0.0)

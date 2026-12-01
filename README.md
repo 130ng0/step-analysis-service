@@ -9,9 +9,15 @@
 
 See [Orca worker deployment](#orca-worker-deployment) for the Portainer update and rollback steps.
 
+## 2.14.9 / Orca Worker API 2.3.9 - Fit large N200 models
+
+Automatic orientation tries right-angle rotations when the source pose exceeds the build volume, including turning long Y or Z dimensions onto X. Original orientation preserves the uploaded pose. The static preview uses the same rotation as the sliced mesh. If a fitting model is rejected because of the skirt or the rounded last layer, the worker retries with zero skirt loops or precise Z height for that job. These adjustments are reported in `applied_slicer_settings.fit_adjustments`. Rebuild both services for the updated workflow.
+
 ## Orca Worker API 2.3.8 - N200
 
 The worker selects the N200 machine from the supplied Orca Cloud bundle for both nozzle sizes. The Cloud Fine and Fine Dualprint processes use 0.20 mm layers with a 0.25 mm first layer for the 0.4 mm nozzle. The Cloud Standard and Standard Dualprint processes use 0.30 mm layers for the 0.6 mm nozzle. HIPS and soluble supports use tool 1 for both the support body and interface. The worker excludes custom G-code and printer connection settings from the Cloud profiles.
+
+The worker's N200 profiles use the documented 800 × 500 × 500 mm build volume. The imported machine presets had a 775 mm X limit. The Y origin stays at 45 mm.
 
 ## 2.14.8 / Orca Worker API 2.3.7 - EL-140 profiles and analysis ETA
 
