@@ -9,6 +9,10 @@
 
 See [Orca worker deployment](#orca-worker-deployment) for the Portainer update and rollback steps.
 
+## 2.14.10 - Preview background
+
+Static previews render the part on a white background. Rebuild the analysis service to apply the renderer update. Regenerate existing previews with a new analysis or the preview action.
+
 ## N200 Orca Cloud refresh
 
 The N200 uses the supplied Standard and Standard Dualprint processes for the 0.4 mm nozzle at 0.20 mm layer height. For the 0.6 mm nozzle, it uses the supplied Fast and Fast Dualprint processes at 0.25 mm layer height. All four use Adaptive Cubic sparse infill. The worker continues to apply the requested infill percentage, support mode and any explicit shell overrides.

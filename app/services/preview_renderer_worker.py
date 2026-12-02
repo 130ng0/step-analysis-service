@@ -69,19 +69,6 @@ def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model
 
     camera = renderer.GetActiveCamera()
     if orientation in SLICE_ROTATIONS:
-        xmin, xmax, ymin, ymax, zmin, zmax = clean.GetOutput().GetBounds()
-        padding = max(xmax - xmin, ymax - ymin, zmax - zmin) * 0.10
-        bed = vtk.vtkPlaneSource()
-        bed.SetOrigin(xmin - padding, ymin - padding, zmin - padding * 0.02)
-        bed.SetPoint1(xmax + padding, ymin - padding, zmin - padding * 0.02)
-        bed.SetPoint2(xmin - padding, ymax + padding, zmin - padding * 0.02)
-        bed_mapper = vtk.vtkPolyDataMapper()
-        bed_mapper.SetInputConnection(bed.GetOutputPort())
-        bed_actor = vtk.vtkActor()
-        bed_actor.SetMapper(bed_mapper)
-        bed_actor.GetProperty().SetColor(0.84, 0.90, 0.94)
-        bed_actor.GetProperty().SetLighting(False)
-        renderer.AddActor(bed_actor)
         camera.SetPosition(1, -2, 1.4)
         camera.SetFocalPoint(0, 0, 0)
         camera.SetViewUp(0, 0, 1)
