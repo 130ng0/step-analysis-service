@@ -172,6 +172,7 @@ async def create_analysis_job(
     support_material_type: Literal["none", "breakaway", "hips", "soluble"] = Form(default="breakaway"),
     orientation_mode: Literal["automatic", "original"] = Form(default="automatic"),
     nozzle_diameter_mm: Optional[Literal["0.4", "0.6"]] = Form(default=None),
+    layer_height_mm: Optional[float] = Form(default=None, gt=0, allow_inf_nan=False),
     infill_percent: float = Form(default=20.0),
     perimeter_count: Optional[int] = Form(default=None),
     top_layers: Optional[int] = Form(default=None),
@@ -218,6 +219,7 @@ async def create_analysis_job(
         "support_material_type": support_material_type,
         "orientation_mode": orientation_mode,
         "nozzle_diameter_mm": nozzle_diameter_mm,
+        "layer_height_mm": layer_height_mm,
         "infill_percent": infill_percent,
         "perimeter_count": perimeter_count,
         "top_layers": top_layers,
@@ -361,6 +363,7 @@ async def analyze_model(
         support_material_type: Literal["none", "breakaway", "hips", "soluble"] = Form(default="breakaway"),
         orientation_mode: Literal["automatic", "original"] = Form(default="automatic"),
         nozzle_diameter_mm: Optional[Literal["0.4", "0.6"]] = Form(default=None),
+        layer_height_mm: Optional[float] = Form(default=None, gt=0, allow_inf_nan=False),
         infill_percent: float = Form(default=20.0),
         perimeter_count: Optional[int] = Form(default=None),
         top_layers: Optional[int] = Form(default=None),
@@ -426,6 +429,7 @@ async def analyze_model(
 
         for key, value in {
             "nozzle_diameter_mm": nozzle_diameter_mm,
+            "layer_height_mm": layer_height_mm,
             "perimeter_count": perimeter_count,
             "top_layers": top_layers,
             "bottom_layers": bottom_layers,

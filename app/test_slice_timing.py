@@ -10,6 +10,12 @@ from app.services.slice_timing import SliceTiming, slice_profile_bucket
 
 
 class SliceTimingTest(unittest.TestCase):
+    def test_layer_height_override_uses_separate_timing_history(self):
+        self.assertNotEqual(
+            slice_profile_bucket({}, b"sample"),
+            slice_profile_bucket({"layer_height_mm": 0.28}, b"sample"),
+        )
+
     def test_binary_meshes_of_equal_size_can_have_different_height_buckets(self):
         def triangle(height):
             return bytes(80) + struct.pack("<I12fH", 1, 0, 0, 0, 0, 0, 0, 1, 0, height, 0, 1, 0, 0)
@@ -52,6 +58,17 @@ class SliceTimingTest(unittest.TestCase):
     def test_single_sample_does_not_produce_estimate(self):
         timing = SliceTiming([{"slicing": 75}], started=0)
         self.assertIsNone(timing.reach("slicing"))
+
+    def test_live_progress_produces_an_estimate_without_history(self):
+        with patch("app.services.slice_timing.time.monotonic") as clock:
+            clock.return_value = 10
+            timing = SliceTiming([], started=10)
+            timing.reach("slicing")
+            clock.return_value = 20
+            timing.reach("slice:34")
+            self.assertEqual(timing.estimate(34), 20)
+            clock.return_value = 40
+            self.assertEqual(timing.estimate(34), 59)
 
 
 class OrcaProgressStreamTest(unittest.TestCase):

@@ -31,6 +31,14 @@ class OrcaSliceError(Exception):
     pass
 
 
+def _oom_kill_count() -> int | None:
+    try:
+        counters = dict(line.split() for line in Path("/sys/fs/cgroup/memory.events").read_text().splitlines())
+        return int(counters["oom_kill"])
+    except (OSError, KeyError, ValueError):
+        return None
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "orca_slicer_version": os.getenv("ORCA_SLICER_VERSION")}
@@ -53,6 +61,7 @@ async def slice_model(
     material_display_name: str = Form(default=""),
     support_material_display_name: str = Form(default=""),
     nozzle_diameter_mm: Optional[Literal["0.4", "0.6"]] = Form(default=None),
+    layer_height_mm: Optional[float] = Form(default=None, gt=0, allow_inf_nan=False),
     stream_progress: bool = Form(default=False),
 ):
     filename = file.filename or "model.stl"
@@ -80,6 +89,7 @@ async def slice_model(
         material_display_name=material_display_name,
         support_material_display_name=support_material_display_name,
         nozzle_diameter_mm=nozzle_diameter_mm,
+        layer_height_mm=layer_height_mm,
     )
     if not stream_progress:
         status, result = await asyncio.to_thread(_slice_result, filename, file_bytes, slice_options)
@@ -240,6 +250,7 @@ def run_orca_with_profiles(
     nozzle_diameter_mm: str | None = None,
     orientation_mode: str = "automatic",
     on_progress: Callable[[int], None] | None = None,
+    layer_height_mm: float | None = None,
 ) -> Dict:
     selected = select_profile_set(material_profile, support_material_type, nozzle_diameter_mm)
     dual = bool(selected["support_filament"])
@@ -261,6 +272,7 @@ def run_orca_with_profiles(
             support_material_type=support_material_type,
             orientation_mode=orientation_mode,
             infill_percent=infill_percent,
+            layer_height_mm=layer_height_mm,
             perimeter_count=perimeter_count,
             top_layers=top_layers,
             bottom_layers=bottom_layers,
@@ -317,6 +329,7 @@ def run_orca_with_profiles(
         process = load_json(process_path)
         fit_adjustments = []
         for attempt in range(3):
+            oom_before = _oom_kill_count()
             proc = run_orca(cmd, tmpdir_path / f"progress-{attempt}.fifo", on_progress)
             if proc.returncode == 0 or not model_fits:
                 break
@@ -331,6 +344,9 @@ def run_orca_with_profiles(
             write_json(process_path, process)
 
         if proc.returncode == -9:
+            oom_after = _oom_kill_count()
+            if oom_before is not None and oom_after is not None and oom_after > oom_before:
+                raise OrcaSliceError("Orca was terminated during slicing (SIGKILL). The container recorded an out-of-memory kill.")
             raise OrcaSliceError("Orca was terminated during slicing (SIGKILL). Check the worker's memory limit and logs.")
         if proc.returncode != 0:
             raise OrcaSliceError(
@@ -354,6 +370,7 @@ def run_orca_with_profiles(
             "perimeter_count": int(process["wall_loops"]),
             "top_layers": int(process["top_shell_layers"]),
             "bottom_layers": int(process["bottom_shell_layers"]),
+            "layer_height_mm": float(process["layer_height"]),
             "fit_adjustments": fit_adjustments,
         }
         result.update(orientation=orientation, nozzle_diameter_mm=selected["nozzle_diameter_mm"], extruder_count=2 if dual else 1)

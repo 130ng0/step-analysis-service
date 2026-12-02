@@ -63,7 +63,7 @@ def process_job_sync(job: dict) -> None:
                 job_id,
                 phase="slicing",
                 progress_percent=35 + slice_percent * 54 // 100,
-                eta_seconds=timing.estimate(),
+                eta_seconds=timing.estimate(slice_percent),
             )
 
         worker_payload = slice_with_worker(

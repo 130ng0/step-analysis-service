@@ -234,6 +234,7 @@ def resolve_profile_set(
     dual_model_profile: str | None = None,
     support_filament_name: str | None = None,
     orientation_mode: str = "automatic",
+    layer_height_mm: float | None = None,
 ) -> pathlib.Path:
     candidates = find_candidate_files(
         [
@@ -288,6 +289,17 @@ def resolve_profile_set(
         top_layers=top_layers,
         bottom_layers=bottom_layers,
     )
+    if layer_height_mm is not None:
+        min_height = float(_as_list(machine.get("min_layer_height"))[0])
+        max_height = min(
+            float(_as_list(machine.get("max_layer_height"))[0]),
+            float(_as_list(machine.get("nozzle_diameter"))[0]),
+        )
+        if not min_height <= layer_height_mm <= max_height:
+            raise ResolveProfilesError(
+                f"Layer height must be between {min_height:g} and {max_height:g} mm for the selected nozzle"
+            )
+        process["layer_height"] = str(layer_height_mm)
 
     out_dir = out_base / output_name
     write_json(out_dir / "printer.json", machine)

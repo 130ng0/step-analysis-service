@@ -40,7 +40,7 @@ def slice_with_worker(
         "support_material_display_name": str(payload.get("support_material_display_name", "")),
     }
 
-    for key in ("nozzle_diameter_mm", "perimeter_count", "top_layers", "bottom_layers"):
+    for key in ("nozzle_diameter_mm", "layer_height_mm", "perimeter_count", "top_layers", "bottom_layers"):
         if payload.get(key) is not None:
             data[key] = str(payload[key])
 

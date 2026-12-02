@@ -9,9 +9,21 @@
 
 See [Orca worker deployment](#orca-worker-deployment) for the Portainer update and rollback steps.
 
+## N200 Orca Cloud refresh
+
+The N200 uses the supplied Standard and Standard Dualprint processes for the 0.4 mm nozzle at 0.20 mm layer height. For the 0.6 mm nozzle, it uses the supplied Fast and Fast Dualprint processes at 0.25 mm layer height. All four use Adaptive Cubic sparse infill. The worker continues to apply the requested infill percentage, support mode and any explicit shell overrides.
+
+The mapped model materials and the HIPS and VXL111 support profiles now use the same Cloud bundle. The PC-FR alias maps to PC-FR GF and the TPU alias maps to TPU AMS. Additional material variants and process variants for other machine families require separate mappings. The 800 × 500 × 500 mm N200 machine profiles continue to set the service's build volume. Rebuild the Orca worker to apply the profiles.
+
+The analysis and slicing endpoints also accept `layer_height_mm` as a multipart override. An omitted value uses the selected process profile. Orca reports the effective layer height. The N200 accepts 0.10–0.30 mm with the 0.4 mm nozzle and 0.20–0.40 mm with the 0.6 mm nozzle.
+
 ## 2.14.9 / Orca Worker API 2.3.9 - Fit large N200 models
 
 Automatic orientation tries right-angle rotations when the source pose exceeds the build volume, including turning long Y or Z dimensions onto X. Original orientation preserves the uploaded pose. The static preview uses the same rotation as the sliced mesh. If a fitting model is rejected because of the skirt or the rounded last layer, the worker retries with zero skirt loops or precise Z height for that job. These adjustments are reported in `applied_slicer_settings.fit_adjustments`. Rebuild both services for the updated workflow.
+
+The analysis service uses elapsed time and live Orca progress for a provisional ETA until enough comparable measurements are available. For a SIGKILL, the worker checks the container's cgroup memory counters where available and reports a recorded out-of-memory kill separately.
+
+The Compose stack defaults to one queued analysis at a time for the 8 GB server. Remove any existing higher `ANALYSIS_MAX_WORKERS` override or set it to `1` in Portainer. This reduces overlapping memory peaks. A single slice can still exceed available RAM, in which case the website offers a manual inquiry.
 
 ## Orca Worker API 2.3.8 - N200
 

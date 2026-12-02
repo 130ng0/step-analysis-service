@@ -33,7 +33,7 @@
     "0"
   ],
   "chamber_temperature": [
-    "80"
+    "90"
   ],
   "close_additional_fan_first_x_layers": [
     "1"
@@ -76,13 +76,13 @@
     "0"
   ],
   "fan_cooling_layer_time": [
-    "10"
+    "60"
   ],
   "fan_max_speed": [
     "30"
   ],
   "fan_min_speed": [
-    "10"
+    "25"
   ],
   "filament_adaptive_volumetric_speed": [
     "0"
@@ -151,7 +151,7 @@
     "Direct Drive Standard"
   ],
   "filament_flow_ratio": [
-    "1"
+    "0.92"
   ],
   "filament_flush_temp": [
     "0"
@@ -202,7 +202,7 @@
     "10"
   ],
   "filament_notes": [
-    "ABS-ESD Pro v2.0\n80°C / 12h"
+    "ABS-ESD Pro\n80°C / 12h"
   ],
   "filament_plugin_config_overrides": "",
   "filament_pre_cooling_temperature": [
@@ -284,10 +284,10 @@
     "ABS-ESD Pro (dry before use!)"
   ],
   "filament_shrink": [
-    "99.5%"
+    "99.7%"
   ],
   "filament_shrinkage_compensation_z": [
-    "100%"
+    "99.8%"
   ],
   "filament_soluble": [
     "0"
@@ -348,10 +348,10 @@
     "3"
   ],
   "hot_plate_temp": [
-    "85"
+    "100"
   ],
   "hot_plate_temp_initial_layer": [
-    "90"
+    "100"
   ],
   "idle_temperature": [
     "0"
@@ -360,20 +360,20 @@
     "-1"
   ],
   "internal_bridge_fan_speed": [
-    "20"
+    "30"
   ],
   "ironing_fan_speed": [
-    "20"
+    "30"
   ],
   "long_retractions_when_ec": [
     "0"
   ],
   "name": "ABS-ESD_PRO_0.6mm",
   "nozzle_temperature": [
-    "280"
+    "295"
   ],
   "nozzle_temperature_initial_layer": [
-    "280"
+    "295"
   ],
   "nozzle_temperature_range_high": [
     "290"
@@ -382,16 +382,16 @@
     "250"
   ],
   "overhang_fan_speed": [
-    "30"
+    "50"
   ],
   "overhang_fan_threshold": [
-    "10%"
+    "95%"
   ],
   "pellet_flow_coefficient": [
-    "0.4157"
+    "0.415752"
   ],
   "pressure_advance": [
-    "0.018"
+    "0.02"
   ],
   "reduce_fan_stop_start_freq": [
     "1"
@@ -406,7 +406,7 @@
     "1"
   ],
   "slow_down_layer_time": [
-    "30"
+    "20"
   ],
   "slow_down_min_speed": [
     "10"
@@ -418,7 +418,7 @@
     "45"
   ],
   "support_material_interface_fan_speed": [
-    "20"
+    "30"
   ],
   "temperature_vitrification": [
     "80"
@@ -430,10 +430,10 @@
     "40"
   ],
   "textured_plate_temp": [
-    "55"
+    "85"
   ],
   "textured_plate_temp_initial_layer": [
-    "55"
+    "90"
   ],
   "version": "2.3.1.10",
   "volumetric_speed_coefficients": [
