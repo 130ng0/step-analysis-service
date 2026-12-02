@@ -9,6 +9,10 @@
 
 See [Orca worker deployment](#orca-worker-deployment) for the Portainer update and rollback steps.
 
+## 2.14.11 - Preview framing
+
+The slicing preview camera uses the former build-plane bounds to retain its perspective and framing. The background stays white and the preview contains the part geometry. Rebuild the analysis service and regenerate saved previews.
+
 ## 2.14.10 - Preview background
 
 Static previews render the part on a white background. Rebuild the analysis service to apply the renderer update. Regenerate existing previews with a new analysis or the preview action.

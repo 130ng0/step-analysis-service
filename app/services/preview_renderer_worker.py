@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import os
 import sys
+import math
 
 from app.slice_rotations import SLICE_ROTATIONS
 
 
 def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model") -> None:
     import vtk
+    from PIL import Image, PngImagePlugin
 
     reader = vtk.vtkSTLReader()
     reader.SetFileName(stl_path)
@@ -69,10 +71,18 @@ def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model
 
     camera = renderer.GetActiveCamera()
     if orientation in SLICE_ROTATIONS:
+        xmin, xmax, ymin, ymax, zmin, zmax = clean.GetOutput().GetBounds()
+        padding = max(xmax - xmin, ymax - ymin, zmax - zmin) * 0.10
+        # Match the former build-plane framing while rendering only the part.
+        framing_bounds = (
+            xmin - padding, xmax + padding,
+            ymin - padding, ymax + padding,
+            zmin - padding * 0.02, zmax,
+        )
         camera.SetPosition(1, -2, 1.4)
         camera.SetFocalPoint(0, 0, 0)
         camera.SetViewUp(0, 0, 1)
-        renderer.ResetCamera()
+        renderer.ResetCamera(framing_bounds)
     else:
         renderer.ResetCamera()
         camera.Azimuth(-52.0)
@@ -152,6 +162,20 @@ def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model
 
     try:
         render_window.Render()
+        frame = None
+        if orientation in SLICE_ROTATIONS:
+            # Preserve the old crop and portrait rotation after the plate is hidden.
+            projected = []
+            for x in (framing_bounds[0], framing_bounds[1]):
+                for y in (framing_bounds[2], framing_bounds[3]):
+                    renderer.SetWorldPoint(x, y, framing_bounds[4], 1)
+                    renderer.WorldToDisplay()
+                    px, py, _ = renderer.GetDisplayPoint()
+                    projected.append((px, 560 - py))
+            frame = (
+                math.floor(min(p[0] for p in projected)), math.floor(min(p[1] for p in projected)),
+                math.ceil(max(p[0] for p in projected)), math.ceil(max(p[1] for p in projected)),
+            )
 
         capture = vtk.vtkWindowToImageFilter()
         capture.SetInput(render_window)
@@ -163,6 +187,11 @@ def render_stl_to_png(stl_path: str, output_path: str, orientation: str = "model
         writer.SetFileName(output_path)
         writer.SetInputConnection(capture.GetOutputPort())
         writer.Write()
+        if frame:
+            with Image.open(output_path) as image:
+                metadata = PngImagePlugin.PngInfo()
+                metadata.add_text("nevo_preview_frame", ",".join(str(value) for value in frame))
+                image.save(output_path, pnginfo=metadata)
     finally:
         try:
             render_window.Finalize()

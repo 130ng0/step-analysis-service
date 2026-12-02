@@ -45,6 +45,11 @@ def _crop_png_whitespace(png_bytes: bytes, padding: int = 20) -> bytes:
         if not bbox:
             return png_bytes
         left, upper, right, lower = bbox
+        frame = image.info.get("nevo_preview_frame")
+        if frame:
+            frame_left, frame_upper, frame_right, frame_lower = map(int, frame.split(","))
+            left, upper = min(left, frame_left), min(upper, frame_upper)
+            right, lower = max(right, frame_right), max(lower, frame_lower)
         left = max(left - padding, 0)
         upper = max(upper - padding, 0)
         right = min(right + padding, image.width)
